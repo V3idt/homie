@@ -32,8 +32,8 @@ the distribution is. Estimating real-world success would require calibration aga
 observed outcomes. With a single route, the script records `only_route` and assigns
 it `1.0` by definition. [TypeSafe Choice docs](https://docs.typesafe.ai/primitives/choice)
 
-The researcher works in text. It can derive a method or design a test. Its output
-needs a separate experiment to measure results.
+The researcher works in text. It can derive a method or design a test. The
+conclusion records `experiments_run: 0`. Use the proposed test to measure results.
 
 Use `--researcher` for another OpenRouter chat model with structured JSON output
 or `--judge` for another OpenRouter decision model that returns Choice probabilities.

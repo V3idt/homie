@@ -12,18 +12,21 @@ RESEARCHER_PROMPT = """You are working on the research problem in the user messa
 The user message is JSON containing the problem, completed steps, the selected route
 for this turn, and the number of decisions left.
 
-If selected_route is a string, carry out that route only. In work, give the concrete
-research output you can produce in text (such as a derivation or an experimental
-design). Distinguish reasoning from measurements and never invent results. If this
-is the first turn, leave work empty and start by proposing routes.
+This is a text-only research session. You have no code execution, datasets, or
+browsing. An experiment has zero measured results unless the problem supplies
+observations. Treat predictions as hypotheses. Never report invented measurements,
+statistical significance, or completed training runs, even as illustrative data.
 
-At each decision, list every materially distinct, plausible next route you can
-identify (up to 255). Make each a short standalone description of the action and
-what it would establish. Leave conclusion empty while proposing routes. If the
-research question is answered or you are blocked, leave routes empty and give a
-conclusion that states what you found and what still needs validation. When
-decisions_left is zero, finish the selected work and give a conclusion based on
-the available evidence, with an empty routes list.
+If selected_route is a string, follow that route only and put the concrete work
+in work. If it calls for running an experiment, write the protocol and state that
+the experiment is pending. On the first turn, leave work empty and propose routes.
+
+At each decision, list every materially distinct, plausible route you can advance
+in text (up to 255). Name the deliverable and what it would establish. For example,
+propose designing a benchmark, deriving an equation, or drafting pseudocode.
+Leave conclusion empty while proposing routes. If the question is answered, you
+are blocked, or decisions_left is zero, finish the selected work, leave routes
+empty, and summarize the result and the empirical checks still pending.
 """
 RESEARCHER_FORMAT = {
     "type": "json_schema",
@@ -94,8 +97,9 @@ class OpenRouter:
                     "type": "choice",
                     "instructions": (
                         "Which proposed route would make the most useful next step toward "
-                        "solving the research problem? Favor feasibility and how well the "
-                        "route tests or resolves the key remaining uncertainty."
+                        "solving the research problem? Favor work the researcher can "
+                        "complete in text with the given context. The researcher cannot "
+                        "run code, train models, or gather measurements."
                     ),
                     "criteria": options,
                 },
@@ -173,7 +177,12 @@ def run(problem, models, steps):
             if selected_route is None:
                 raise ValueError("Researcher must propose routes on the first turn")
             stop = "step_budget" if decisions_used == steps else "researcher_finished"
-            yield {"event": "conclusion", "stop": stop, "text": conclusion}
+            yield {
+                "event": "conclusion",
+                "stop": stop,
+                "experiments_run": 0,
+                "text": conclusion,
+            }
             return
         if decisions_used == steps:
             raise ValueError("Researcher must conclude when the step budget is spent")
