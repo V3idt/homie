@@ -1,0 +1,8 @@
+How can we improve the validation accuracy reached early in neural-network
+training without reducing final accuracy at the same training budget?
+
+Focus on changing the learning-rate schedule for SGD with momentum. Compare
+candidate schedules on CIFAR-10 using the same small residual network, data
+splits and total optimizer steps. Use a standard step-decay schedule as the
+baseline. Define how to measure early and final validation accuracy fairly
+across seeds. Aim for a concrete method and an experiment that could falsify it.
