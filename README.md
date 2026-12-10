@@ -38,3 +38,33 @@ conclusion records `experiments_run: 0`. Use the proposed test to measure result
 Use `--researcher` for another OpenRouter chat model with structured JSON output
 or `--judge` for another OpenRouter decision model that returns Choice probabilities.
 [OpenRouter Decisions API](https://openrouter.ai/docs/guides/features/decisions)
+
+## Compare choices with training results
+
+`benchmark.py` runs small, paper-derived CIFAR-10 tasks. It tests learning-rate
+schedules, mixup settings, and label smoothing settings. Each task uses a small
+residual MLP with 256 optimizer updates. [SGDR](https://arxiv.org/abs/1608.03983) ·
+[Mixup](https://arxiv.org/abs/1710.09412) ·
+[Inception v3, section 7](https://arxiv.org/abs/1512.00567)
+
+Install NumPy and download the binary archive. [CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html)
+
+```sh
+python3 benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/benchmark
+```
+
+For each paper, the researcher generates four lists of three configurations.
+Jev and the researcher rank the same shuffled lists, including every numeric
+setting. The default researcher is the free Nemotron 3.5 Super VL endpoint.
+Jev calls are billed separately.
+
+The benchmark records each ranker's first choice. It also runs both of each
+ranker's top two choices on validation data and keeps the better one under the
+paper's objective. It locks all choices, then scores them on the separate test
+split with fresh training seeds. A random pick and a random pair with the same
+validation budget provide comparison points.
+
+`results.json` holds the scores and choices. `pilot.json` and `test.json` hold
+the per-seed measurements. Resume with the same output directory and settings to
+reuse completed lists and training phases. Use a new directory for a new experiment. `--papers`
+accepts `sgdr`, `mixup`, or `label-smoothing`.

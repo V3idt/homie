@@ -24,6 +24,8 @@ the experiment is pending. On the first turn, leave work empty and propose route
 At each decision, list every materially distinct, plausible route you can advance
 in text (up to 255). Name the deliverable and what it would establish. For example,
 propose designing a benchmark, deriving an equation, or drafting pseudocode.
+Describe each route in enough detail for a judge to compare the options. Include
+relevant settings or assumptions rather than returning a name alone.
 Leave conclusion empty while proposing routes. If the question is answered, you
 are blocked, or decisions_left is zero, finish the selected work, leave routes
 empty, and summarize the result and the empirical checks still pending.
@@ -72,16 +74,22 @@ class OpenRouter:
             raise ValueError(f"OpenRouter {endpoint} request failed: {error}") from error
 
     def research(self, state):
-        response = self.post("v1/chat/completions", {
+        return self.chat_json(RESEARCHER_PROMPT, state, RESEARCHER_FORMAT)
+
+    def chat_json(self, instructions, state, response_format, *, reasoning=None):
+        payload = {
             "model": self.researcher,
             "messages": [
-                {"role": "system", "content": RESEARCHER_PROMPT},
+                {"role": "system", "content": instructions},
                 {"role": "user", "content": json.dumps(state)},
             ],
-            "response_format": RESEARCHER_FORMAT,
+            "response_format": response_format,
             "provider": {"require_parameters": True},
             "max_tokens": 3000,
-        })
+        }
+        if reasoning is not None:
+            payload["reasoning"] = {"enabled": reasoning}
+        response = self.post("v1/chat/completions", payload)
         try:
             return json.loads(response["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError, json.JSONDecodeError) as error:
@@ -89,18 +97,27 @@ class OpenRouter:
 
     def rank(self, problem, completed_steps, routes):
         options = {f"route_{index}": route for index, route in enumerate(routes, start=1)}
+        ranking, confidence = self.choose(
+            {"problem": problem, "completed_steps": completed_steps},
+            "Which proposed route would make the most useful next step toward "
+            "solving the research problem? Favor work the researcher can "
+            "complete in text with the given context. The researcher cannot "
+            "run code, train models, or gather measurements.",
+            options,
+        )
+        return [
+            {"route": options[entry["id"]], "probability": entry["probability"]}
+            for entry in ranking
+        ], confidence
+
+    def choose(self, state, instructions, options):
         response = self.post("alpha/decisions", {
             "model": self.judge,
-            "state": {"problem": problem, "completed_steps": completed_steps},
+            "state": state,
             "questions": {
                 "next_route": {
                     "type": "choice",
-                    "instructions": (
-                        "Which proposed route would make the most useful next step toward "
-                        "solving the research problem? Favor work the researcher can "
-                        "complete in text with the given context. The researcher cannot "
-                        "run code, train models, or gather measurements."
-                    ),
+                    "instructions": instructions,
                     "criteria": options,
                 },
             },
@@ -120,8 +137,8 @@ class OpenRouter:
         ):
             raise ValueError("Judge returned an invalid Choice distribution")
         ranking = [
-            {"route": route, "probability": probabilities[option]}
-            for option, route in options.items()
+            {"id": option, "probability": probabilities[option]}
+            for option in options
         ]
         ranking.sort(key=lambda entry: entry["probability"], reverse=True)
         return ranking, confidence
