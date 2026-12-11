@@ -2,11 +2,27 @@
 
 # hunch
 
-A small experiment in working through a research paper's problem with two models.
-GPT-4.1 Mini proposes the next routes. Jev ranks the whole list. The researcher
-works through the top route and proposes fresh routes from what it found.
+Test whether Jev helps a model solve a problem from a paper.
 
-## Run it
+## Run the comparison
+
+Set `OPENROUTER_API_KEY`, install NumPy, and download the CIFAR-10 binary archive.
+[CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html)
+
+```sh
+python3 loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/loop --papers sgdr --trials 1
+```
+
+- **Direct** → paper's problem → big model solves it → score.
+- **Hunch** → same problem → same big model lists routes → Jev picks one →
+  big model follows it → train and measure → send the result into the next round.
+
+Both final answers get scored on the same test data. The run keeps the routes,
+Jev scores, model answers, and training scores in the output folder.
+`--rounds` sets how many routes Hunch tries. The default is two, with up to four
+training settings per route.
+
+## Text-only demo
 
 Use Python 3 and set `OPENROUTER_API_KEY` in your shell. Both models use that key.
 [OpenRouter API keys](https://openrouter.ai/settings/keys)
@@ -68,20 +84,3 @@ validation budget provide comparison points.
 the per-seed measurements. Resume with the same output directory and settings to
 reuse completed lists and training phases. Use a new directory for a new experiment. `--papers`
 accepts `sgdr`, `mixup`, or `label-smoothing`.
-
-## Test a direct answer against the full loop
-
-```sh
-python3 loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/loop
-```
-
-The big model gets the problem and gives one answer. That answer also starts the
-Hunch run. A separate model suggests settings, Jev ranks them, and the big model
-works from Jev's first choice. Training scores go back into the next round. The
-big model sees one selected idea at a time and returns one set of settings.
-
-By default the benchmark tries two rounds per run, twice for each paper. Hunch
-keeps the answer with the best validation score, including its starting answer.
-Both final picks are scored on fresh data. The output keeps each idea, choice,
-and measured score. `--rounds` sets the number of chances Hunch gets after the
-starting answer.

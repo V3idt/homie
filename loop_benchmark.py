@@ -1,22 +1,30 @@
-"""Compare a one-answer solver with a Jev loop that learns from measured results."""
+"""Compare a direct answer with the same model following routes chosen by Jev."""
 
 import argparse
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from random import Random
 
 from benchmark import (
-    CANDIDATES, JUDGE, PAPERS, RESEARCHER, TRAINING, array_response, average,
-    candidate_config, candidate_set, config_key, measure, object_schema, objective,
-    retry, write_json,
+    JUDGE, PAPERS, RESEARCHER, TRAINING, average, candidate_config, config_key,
+    measure, object_schema, objective, retry, write_json,
 )
 from cifar_benchmark import PILOT_SEEDS, TEST_SEEDS, load_dataset
 from hunch import OpenRouter
 
 
-IDEA_MODEL = "nvidia/nemotron-3.5-lightning:free"
+DIRECT_PROMPT = "solve this probelm"
+ROUTES_PROMPT = "come up with multiple ideas and routes, on what the best fit people to solve this, would come up with to solve this"
+JEV_PROMPT = "which of these routes is most likely to reach a solution to the problem?"
+FOLLOW_PROMPT = "go in this route [{route}]"
+ROUTES_FORMAT = {"type": "json_schema", "json_schema": {
+    "name": "research_ideas", "strict": True, "schema": object_schema({
+        "ideas": {"type": "array", "items": {
+            "type": "string", "description": "An approach to the paper problem and what to try.",
+        }, "minItems": 2, "maxItems": 255},
+    }),
+}}
 
 
 def saved(path, action):
@@ -27,114 +35,90 @@ def saved(path, action):
     return result
 
 
-def solve(model, problem, fields, guidance=None):
-    instructions = None
-    if guidance is not None:
-        instructions = (
-            "Solve the problem by applying this one selected idea. "
-            "Use the measured results to refine it. Return one configuration.\n"
-            + json.dumps(guidance)
-        )
+def solve(model, context, prompt, fields):
     response_format = {"type": "json_schema", "json_schema": {
-        "name": "one_solution", "strict": True, "schema": object_schema(fields)
+        "name": "one_solution", "strict": True, "schema": object_schema(fields),
     }}
-    return candidate_config(
-        model.chat_json(instructions, problem, response_format, reasoning=False), fields
-    )
+    response = model.chat_json(None, f"{context}\n\n{prompt}", response_format, reasoning=False)
+    return candidate_config(response, fields)
 
 
-def suggest(proposer, state, fields):
-    schema = array_response("candidate_set", "candidates", object_schema(fields))["json_schema"]["schema"]
-    result = proposer.post("v1/chat/completions", {
-        "model": proposer.researcher,
-        "messages": [
-            {"role": "system", "content": (
-                f"Suggest {CANDIDATES} distinct numeric configurations to try next. "
-                "Use the observed scores and the goal. Exclude the control and previously "
-                "tried settings. Submit the configurations using the requested tool."
-            )},
-            {"role": "user", "content": json.dumps(state)},
-        ],
-        "tools": [{
-            "type": "function",
-            "function": {"name": "submit_candidates", "parameters": schema},
-        }],
-        "tool_choice": {"type": "function", "function": {"name": "submit_candidates"}},
-        "max_tokens": 2000,
-        "reasoning": {"enabled": False},
-    })
-    try:
-        calls = result["choices"][0]["message"]["tool_calls"]
-        if len(calls) != 1 or calls[0]["function"]["name"] != "submit_candidates":
-            raise ValueError("Expected one candidate submission")
-        response = json.loads(calls[0]["function"]["arguments"])
-    except (KeyError, IndexError, TypeError, json.JSONDecodeError) as error:
-        raise ValueError("Idea model did not submit candidates") from error
-    candidates = candidate_set(response, fields)
-    tried = {config_key(attempt["config"]) for attempt in state["tries"]}
-    if any(config_key(config) in tried for config in candidates):
-        raise ValueError("Idea model repeated a previously measured configuration")
-    return candidates
+def suggest(model, context):
+    response = model.chat_json(None, f"{context}\n\n{ROUTES_PROMPT}", ROUTES_FORMAT, reasoning=False)
+    routes = response.get("ideas") if isinstance(response, dict) else None
+    if (not isinstance(routes, list) or not 2 <= len(routes) <= 255
+            or not all(isinstance(route, str) and route.strip() for route in routes)
+            or len({route.strip() for route in routes}) != len(routes)):
+        raise ValueError("The researcher must return multiple distinct routes")
+    return routes
 
 
-def compare_trial(solver, proposer, paper, trial, rounds, training, validation, control, directory):
+def follow(model, context, route, fields):
+    response_format = {"type": "json_schema", "json_schema": {
+        "name": "route_trials", "strict": True, "schema": object_schema({
+            "configurations": {"type": "array", "items": object_schema(fields),
+                               "minItems": 1, "maxItems": 4,
+                               "description": "Settings to train and measure for the selected route."},
+        }),
+    }}
+    prompt = FOLLOW_PROMPT.format(route=route)
+    response = model.chat_json(None, f"{context}\n\n{prompt}", response_format, reasoning=False)
+    configs = response.get("configurations") if isinstance(response, dict) else None
+    if not isinstance(configs, list) or not 1 <= len(configs) <= 4:
+        raise ValueError("The researcher must return one to four settings to run")
+    return [candidate_config(config, fields) for config in configs]
+
+
+def compare_trial(model, paper, trial, rounds, training, validation, control, directory):
     spec = PAPERS[paper]
     fields = spec["fields"]
     problem = TRAINING + "\n\n" + spec["goal"]
     directory.mkdir(parents=True, exist_ok=True)
 
-    def try_config(config, name):
-        row = measure(training, validation, {"candidate": config}, PILOT_SEEDS, 2,
-                      directory / f"{name}-validation.json")
-        return {"config": config, "validation": average(row["candidate"])}
+    direct = saved(directory / "direct.json", lambda: retry(
+        lambda: solve(model, problem, DIRECT_PROMPT, fields)
+    ))
+    print(f"{paper} {trial}: direct answer ready", flush=True)
 
-    direct = saved(directory / "direct.json", lambda: retry(lambda: solve(solver, problem, fields)))
-    attempts = [try_config(direct, "direct")]
+    attempts = []
     decisions = []
-    print(f"{paper} {trial}: direct answer measured", flush=True)
-
     for round_number in range(1, rounds + 1):
         name = f"round-{round_number}"
-        state = {"problem": problem, "control_validation": control, "tries": attempts}
-        candidates = saved(directory / f"{name}-ideas.json", lambda: retry(
-            lambda: suggest(proposer, state, fields)
+        state = {"problem": problem}
+        context = problem
+        if attempts:
+            state.update(control_validation=control, previous_attempts=attempts)
+            context += "\n\nPrevious routes and measured validation scores:\n" + json.dumps({
+                "control_validation": control, "previous_attempts": attempts,
+            })
+        routes = saved(directory / f"{name}-routes.json", lambda: retry(
+            lambda: suggest(model, context)
         ))
-        Random(f"{paper}/{trial}/{round_number}").shuffle(candidates)
-        options = dict(zip(("A", "B", "C"), candidates))
+        options = {f"route_{i}": route for i, route in enumerate(routes, 1)}
 
         def rank():
-            ranking, confidence = retry(lambda: solver.choose(
-                state,
-                "Which of these specific configurations should be tried next to improve "
-                "the measured scores for this problem? Use the recorded validation results.",
-                {label: config_key(config) for label, config in options.items()},
-            ))
+            ranking, confidence = retry(lambda: model.choose(state, JEV_PROMPT, options))
             return {"ranking": ranking, "confidence": confidence}
 
         decision = saved(directory / f"{name}-ranking.json", rank)
         winner = decision["ranking"][0]["id"]
-        guidance = {"selected_idea": options[winner], "control_validation": control, "tries": attempts}
+        route = options[winner]
+        configs = saved(directory / f"{name}-solution.json", lambda: retry(
+            lambda: follow(model, context, route, fields)
+        ))
+        candidates = {config_key(config): config for config in configs}
+        scores = measure(training, validation, candidates, PILOT_SEEDS, 2,
+                         directory / f"{name}-validation.json")
+        tested = [{"config": config, "validation": average(scores[key])}
+                  for key, config in candidates.items()]
+        best = max(tested, key=lambda row: objective(paper, row["validation"], control))
+        attempts.append({"route": route, "tested": tested, **best})
+        decisions.append({**decision, "routes": options, "winner": winner, "attempt": attempts[-1]})
+        print(f"{paper} {trial}: round {round_number} ran {len(tested)} settings "
+              f"from Jev's pick {winner}", flush=True)
 
-        def try_idea():
-            tried = {config_key(attempt["config"]) for attempt in attempts}
-            config = solve(solver, problem, fields, guidance)
-            if config_key(config) in tried:
-                config = solve(solver, problem, fields, {
-                    **guidance,
-                    "correction": "Your answer repeats a measured configuration. Return the exact settings in selected_idea for this trial.",
-                })
-            if config_key(config) in tried:
-                raise ValueError("Solver repeated a previously measured configuration")
-            return config
-
-        config = saved(directory / f"{name}-solution.json", lambda: retry(try_idea))
-        attempts.append(try_config(config, name))
-        decisions.append({**decision, "ideas": options, "winner": winner, "attempt": attempts[-1]})
-        print(f"{paper} {trial}: round {round_number} built on Jev's pick {winner}", flush=True)
-
-    best = max(range(len(attempts)), key=lambda i: objective(paper, attempts[i]["validation"], control))
-    return {"paper": paper, "trial": trial, "direct": attempts[0],
-            "rounds": decisions, "best_attempt": best, "hunch": attempts[best]}
+    return {"paper": paper, "trial": trial, "direct": {"config": direct},
+            "rounds": decisions, "hunch": attempts[-1]}
 
 
 def main():
@@ -145,7 +129,6 @@ def main():
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--researcher", default=RESEARCHER)
-    parser.add_argument("--idea-model", default=IDEA_MODEL)
     parser.add_argument("--judge", default=JUDGE)
     args = parser.parse_args()
     if min(args.trials, args.rounds) < 1 or len(set(args.papers)) != len(args.papers):
@@ -158,14 +141,13 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     setup = {
         "archive": str(args.archive.resolve()), "papers": args.papers,
-        "trials": args.trials, "rounds": args.rounds, "solver": args.researcher,
-        "proposer": args.idea_model, "judge": args.judge,
+        "trials": args.trials, "rounds": args.rounds, "researcher": args.researcher,
+        "judge": args.judge,
         "pilot_seeds": list(PILOT_SEEDS), "test_seeds": list(TEST_SEEDS),
     }
     if saved(args.output / "setup.json", lambda: setup) != setup:
         parser.error("Existing output belongs to a different experiment")
-    solver = OpenRouter(key, args.researcher, args.judge)
-    proposer = OpenRouter(key, args.idea_model, args.judge)
+    model = OpenRouter(key, args.researcher, args.judge)
     training, validation, test = load_dataset(args.archive)
     control = average(measure(
         training, validation, {"{}": {}}, PILOT_SEEDS, 2, args.output / "control-validation.json"
@@ -177,7 +159,7 @@ def main():
         futures = {}
         for paper, number in jobs:
             directory = args.output / f"{paper}-{number}"
-            job = pool.submit(compare_trial, solver, proposer, paper, number, args.rounds,
+            job = pool.submit(compare_trial, model, paper, number, args.rounds,
                               training, validation, control, directory)
             futures[job] = (paper, number)
         for job in as_completed(futures):
