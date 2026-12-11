@@ -77,12 +77,14 @@ class OpenRouter:
         return self.chat_json(RESEARCHER_PROMPT, state, RESEARCHER_FORMAT)
 
     def chat_json(self, instructions, state, response_format, *, reasoning=None):
+        messages = []
+        if instructions:
+            messages.append({"role": "system", "content": instructions})
+        content = state if isinstance(state, str) else json.dumps(state)
+        messages.append({"role": "user", "content": content})
         payload = {
             "model": self.researcher,
-            "messages": [
-                {"role": "system", "content": instructions},
-                {"role": "user", "content": json.dumps(state)},
-            ],
+            "messages": messages,
             "response_format": response_format,
             "provider": {"require_parameters": True},
             "max_tokens": 3000,

@@ -86,23 +86,28 @@ def numeric(value, rule):
     )
 
 
+def candidate_config(config, fields):
+    if not isinstance(config, dict) or config.keys() != fields.keys():
+        raise ValueError("Candidate parameters do not match the benchmark")
+    for key, rule in fields.items():
+        value = config[key]
+        if rule["type"] == "array":
+            valid = isinstance(value, list) and len(value) == rule["minItems"] and all(
+                numeric(v, rule["items"]) for v in value
+            )
+        else:
+            valid = numeric(value, rule)
+        if not valid:
+            raise ValueError(f"Candidate has invalid {key}")
+    return config
+
+
 def candidate_set(raw, fields):
     configs = raw.get("candidates") if isinstance(raw, dict) else None
     if not isinstance(configs, list) or len(configs) != CANDIDATES:
         raise ValueError(f"Expected {CANDIDATES} candidates")
     for config in configs:
-        if not isinstance(config, dict) or config.keys() != fields.keys():
-            raise ValueError("Candidate parameters do not match the benchmark")
-        for key, rule in fields.items():
-            value = config[key]
-            if rule["type"] == "array":
-                valid = isinstance(value, list) and len(value) == 8 and all(
-                    numeric(v, rule["items"]) for v in value
-                )
-            else:
-                valid = numeric(value, rule)
-            if not valid:
-                raise ValueError(f"Candidate has invalid {key}")
+        candidate_config(config, fields)
     if len({config_key(config) for config in configs}) != len(configs):
         raise ValueError("Candidates must have distinct settings")
     if "rates" in fields and any(tuple(config["rates"]) == STEP_DECAY for config in configs):

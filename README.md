@@ -68,3 +68,20 @@ validation budget provide comparison points.
 the per-seed measurements. Resume with the same output directory and settings to
 reuse completed lists and training phases. Use a new directory for a new experiment. `--papers`
 accepts `sgdr`, `mixup`, or `label-smoothing`.
+
+## Test a direct answer against the full loop
+
+```sh
+python3 loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/loop
+```
+
+The big model gets the problem and gives one answer. That answer also starts the
+Hunch run. A separate model suggests settings, Jev ranks them, and the big model
+works from Jev's first choice. Training scores go back into the next round. The
+big model sees one selected idea at a time and returns one set of settings.
+
+By default the benchmark tries two rounds per run, twice for each paper. Hunch
+keeps the answer with the best validation score, including its starting answer.
+Both final picks are scored on fresh data. The output keeps each idea, choice,
+and measured score. `--rounds` sets the number of chances Hunch gets after the
+starting answer.
