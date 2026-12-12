@@ -26,10 +26,7 @@ We ran 8 pairs across Fashion-MNIST, Battle of the Sexes, Colonel Blotto, and
 Prisoner's Dilemma. Both methods used `nvidia/nemotron-3.5-super-vl-20261015`.
 Taste used `typesafe/jev-1.14` to rank routes. [MLGym](https://github.com/facebookresearch/MLGym)
 
-| Comparison | Taste wins | Direct wins | Ties | Both failed |
-| --- | ---: | ---: | ---: | ---: |
-| Taste 2 rounds vs Direct 1 try | 4 | 1 | 2 | 1 |
-| Taste 2 rounds vs Direct 2 tries | 3 | 2 | 1 | 2 |
+![MLGym results. Against one direct try, Taste won 4, Direct won 1, 2 tied, and both failed once. Against two direct tries, Taste won 3, Direct won 2, 1 tied, and both failed twice.](assets/results-mlgym.png)
 
 With two tries, each method picked its answer using validation scores. Both picks
 then faced fresh tests. A failure means the picked answer produced no test score.
@@ -41,11 +38,7 @@ The MLGym runner and raw logs live in the local experiment workspace.
 Both methods used `nvidia/nemotron-3.5-super-vl:free`. Direct submitted one
 answer. Taste took two rounds with Jev 1.14 and tried up to four settings per round.
 
-| Paper task | Taste wins | Direct wins | Ties | Final accuracy change vs Direct |
-| --- | ---: | ---: | ---: | ---: |
-| SGDR | 6 | 2 | 1 | −0.02 percentage points |
-| Mixup | 8 | 0 | 0 | +1.42 percentage points |
-| Label smoothing | 3 | 2 | 3 | +0.04 percentage points |
+![Paper results and final accuracy changes vs Direct. SGDR had 6 Taste wins, 2 Direct wins, 1 tie, and −0.02 percentage points. Mixup had 8 Taste wins, 0 Direct wins, 0 ties, and +1.42 points. Label smoothing had 3 Taste wins, 2 Direct wins, 3 ties, and +0.04 points.](assets/results-papers.png)
 
 Each task has its own win rule. SGDR rewards early accuracy. Label smoothing
 rewards better probability predictions [lower log loss]. Both also set a minimum
