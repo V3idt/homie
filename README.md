@@ -2,13 +2,59 @@
 
 # taste
 
-Taste tests whether Jev helps a model solve research problems.
+build rsi at home
 
-- **Direct** → give the model the paper's problem → score its solution.
-- **Hunch** → give the same model the problem → model lists routes → Jev picks
-  one → model follows it → train and measure → repeat with the result.
+First experiment → see if Jev helps a model solve research problems.
 
-## Setup
+## How it works
+
+- **Direct** → give the model the problem → model submits one solution → score it.
+- **Hunch** → give the same model the problem → model lists routes → Jev ranks
+  them → model tries the top route → measure what happened → give the model
+  that result and ask for routes again.
+
+Jev gives each route a score from 0 to 1. A score of 0.72 means the route got 72%
+of Jev's choice probability for that list. To estimate how often a score of 0.72
+leads to success, we'd need to check it against real outcomes.
+[Choice docs](https://docs.typesafe.ai/primitives/choice)
+
+## Results so far
+
+### Research benchmark
+
+We ran 8 pairs across Fashion-MNIST, Battle of the Sexes, Colonel Blotto, and
+Prisoner's Dilemma. Both methods used `nvidia/nemotron-3.5-super-vl-20261015`.
+Hunch used `typesafe/jev-1.14` to rank routes. [MLGym](https://github.com/facebookresearch/MLGym)
+
+| Comparison | Hunch wins | Direct wins | Ties | Both failed |
+| --- | ---: | ---: | ---: | ---: |
+| Hunch 2 rounds vs Direct 1 try | 4 | 1 | 2 | 1 |
+| Hunch 2 rounds vs Direct 2 tries | 3 | 2 | 1 | 2 |
+
+With two tries, each method picked its answer using validation scores. Both picks
+then faced fresh tests. A failure means the picked answer produced no test score.
+
+The MLGym runner and raw logs live in the local experiment workspace.
+
+### Problems from papers
+
+Both methods used `nvidia/nemotron-3.5-super-vl:free`. Direct submitted one
+answer. Hunch took two rounds with Jev 1.14 and tried up to four settings per round.
+
+| Paper task | Hunch wins | Direct wins | Ties | Final accuracy change vs Direct |
+| --- | ---: | ---: | ---: | ---: |
+| SGDR | 6 | 2 | 1 | −0.02 percentage points |
+| Mixup | 8 | 0 | 0 | +1.42 percentage points |
+| Label smoothing | 3 | 2 | 3 | +0.04 percentage points |
+
+Each task has its own win rule. SGDR rewards early accuracy. Label smoothing
+rewards better probability predictions [lower log loss]. Both also set a minimum
+final accuracy. Mixup scores final accuracy first.
+[SGDR](https://arxiv.org/abs/1608.03983) ·
+[Mixup](https://arxiv.org/abs/1710.09412) ·
+[Label smoothing](https://arxiv.org/abs/1512.00567)
+
+## Run the paper comparison
 
 Use Python 3.11 or newer.
 
@@ -18,86 +64,45 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Set `OPENROUTER_API_KEY` in your shell to run an experiment.
-[OpenRouter API keys](https://openrouter.ai/settings/keys)
-
-## Run the comparison
-
-Download the CIFAR-10 binary archive.
+Set `OPENROUTER_API_KEY` in your shell. Download the CIFAR-10 binary archive and
+put it in the repo folder.
+[OpenRouter API keys](https://openrouter.ai/settings/keys) ·
 [CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html)
 
 ```sh
-python3 loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/loop --papers sgdr --trials 1
+python loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/paper-comparison --trials 1
 ```
 
-Both final answers get scored on the same test data. Find the scores and winner
-for each run in `.artifacts/loop/results.json`. The output folder also keeps
-the routes, Jev scores, model answers, and training scores.
-`--rounds` sets how many routes Hunch tries. The default is two, with up to four
-training settings per route.
+The command runs all three tasks. Use `--papers sgdr` for just SGDR or
+`--rounds` to set how many routes Hunch follows. Use `--researcher` and
+`--judge` to change models.
 
-## Text-only demo
+Read `.artifacts/paper-comparison/results.json` for the scores and winner for each pair.
+The folder also saves routes, Jev scores, and training results. Rerun with the same
+settings and output folder to resume, or use a new folder for a fresh run.
 
-```sh
-python3 hunch.py examples/training-schedules.txt --steps 3 > run.jsonl
-```
+## Try the other scripts
 
-The sample restates the training problem from SGDR.
-For another paper, pass a text file with its problem, constraints and success
-criteria. Omit the published solution if you want to see what the model proposes
-from the problem alone. A model may already know the paper. [SGDR paper](https://arxiv.org/abs/1608.03983)
+- [`hunch.py`](hunch.py) shows the route loop in text. Pass a file with the
+  problem and what counts as a solution. The demo logs decisions without running
+  the proposed experiments.
 
-Each JSON line records the start, a decision with the full ranking, the work done
-on the winning route, or the final conclusion. `--steps` caps the number of routes
-taken. The researcher finishes the last selected route before it concludes, and
-can finish early if the work answers the question or reaches a blocker.
+  ```sh
+  python hunch.py examples/training-schedules.txt --steps 3
+  ```
 
-Jev's Choice probabilities express relative preference within the current list.
-An option with `0.72` has 72% of the model's probability mass for that choice. Use
-that number to pick the route. The separate `confidence` measures how concentrated
-the distribution is. Estimating real-world success would require calibration against
-observed outcomes. With a single route, the script records `only_route` and assigns
-it `1.0` by definition. [TypeSafe Choice docs](https://docs.typesafe.ai/primitives/choice)
+- [`benchmark.py`](benchmark.py) checks whether Jev picks better settings
+  from the same list. The output includes each ranker's first pick, the best of
+  each ranker's top two after training, and random picks for comparison.
 
-The researcher works in text. It can derive a method or design a test. The
-conclusion records `experiments_run: 0`. Use the proposed test to measure results.
-
-Use `--researcher` for another OpenRouter chat model with structured JSON output
-or `--judge` for another OpenRouter decision model that returns Choice probabilities.
-[OpenRouter Decisions API](https://openrouter.ai/docs/guides/features/decisions)
-
-## Compare choices with training results
-
-`benchmark.py` runs small, paper-derived CIFAR-10 tasks. It tests learning-rate
-schedules, mixup settings, and label smoothing settings. Each task uses a small
-residual MLP with 256 optimizer updates. [SGDR](https://arxiv.org/abs/1608.03983) ·
-[Mixup](https://arxiv.org/abs/1710.09412) ·
-[Inception v3, section 7](https://arxiv.org/abs/1512.00567)
-
-```sh
-python3 benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/benchmark
-```
-
-For each paper, the researcher generates four lists of three configurations.
-Jev and the researcher rank the same shuffled lists, including every numeric
-setting. The default researcher is the free Nemotron 3.5 Super VL endpoint.
-Jev calls are billed separately.
-
-The benchmark records each ranker's first choice. It also runs both of each
-ranker's top two choices on validation data and keeps the better one under the
-paper's objective. It locks all choices, then scores them on the separate test
-split with fresh training seeds. A random pick and a random pair with the same
-validation budget provide comparison points.
-
-`results.json` holds the scores and choices. `pilot.json` and `test.json` hold
-the per-seed measurements. Resume with the same output directory and settings to
-reuse completed lists and training phases. Use a new directory for a new experiment. `--papers`
-accepts `sgdr`, `mixup`, or `label-smoothing`.
+  ```sh
+  python benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/benchmark
+  ```
 
 ## Run the tests
 
-The tests use local data and mock model replies.
+Tests use mock model replies and run without an API key.
 
 ```sh
-python3 -W error -m unittest discover -v
+python -W error -m unittest discover -v
 ```
