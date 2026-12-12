@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from homie import OpenRouter
 from loop_benchmark import compare_trial
-from taste import OpenRouter
 
 
 class LoopBenchmarkTests(unittest.TestCase):
@@ -78,7 +78,7 @@ class LoopBenchmarkTests(unittest.TestCase):
         self.assertEqual(calls[5][1]["state"]["previous_attempts"][0], result["rounds"][0]["attempt"])
         self.assertEqual(measured, [3, 4, 5])
         self.assertEqual(result["direct"]["config"], {"alpha": .2, "until_block": 8})
-        self.assertEqual(result["taste"]["config"], {"alpha": .3, "until_block": 5})
+        self.assertEqual(result["homie"]["config"], {"alpha": .3, "until_block": 5})
 
 
 if __name__ == "__main__":

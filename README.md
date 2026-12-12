@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# taste
+# homie
 
 build rsi at home
 
@@ -9,7 +9,7 @@ First experiment → see if Jev helps a model solve research problems.
 ## How it works
 
 - **Direct** → give the model the problem → model submits one solution → score it.
-- **Taste** → give the same model the problem → model lists routes → Jev ranks
+- **Homie** → give the same model the problem → model lists routes → Jev ranks
   them → model tries the top route → measure what happened → give the model
   that result and ask for routes again.
 
@@ -24,9 +24,9 @@ leads to success, we'd need to check it against real outcomes.
 
 We ran 8 pairs across Fashion-MNIST, Battle of the Sexes, Colonel Blotto, and
 Prisoner's Dilemma. Both methods used `nvidia/nemotron-3.5-super-vl-20261015`.
-Taste used `typesafe/jev-1.14` to rank routes. [MLGym](https://github.com/facebookresearch/MLGym)
+Homie used `typesafe/jev-1.14` to rank routes. [MLGym](https://github.com/facebookresearch/MLGym)
 
-![MLGym results. Against one direct try, Taste won 4, Direct won 1, 2 tied, and both failed once. Against two direct tries, Taste won 3, Direct won 2, 1 tied, and both failed twice.](assets/results-mlgym.png)
+![MLGym results. Against one direct try, Homie won 4, Direct won 1, 2 tied, and both failed once. Against two direct tries, Homie won 3, Direct won 2, 1 tied, and both failed twice.](assets/results-mlgym.png)
 
 With two tries, each method picked its answer using validation scores. Both picks
 then faced fresh tests. A failure means the picked answer produced no test score.
@@ -36,9 +36,9 @@ The MLGym runner and raw logs live in the local experiment workspace.
 ### Problems from papers
 
 Both methods used `nvidia/nemotron-3.5-super-vl:free`. Direct submitted one
-answer. Taste took two rounds with Jev 1.14 and tried up to four settings per round.
+answer. Homie took two rounds with Jev 1.14 and tried up to four settings per round.
 
-![Paper results and final accuracy changes vs Direct. SGDR had 6 Taste wins, 2 Direct wins, 1 tie, and −0.02 percentage points. Mixup had 8 Taste wins, 0 Direct wins, 0 ties, and +1.42 points. Label smoothing had 3 Taste wins, 2 Direct wins, 3 ties, and +0.04 points.](assets/results-papers.png)
+![Paper results and final accuracy changes vs Direct. SGDR had 6 Homie wins, 2 Direct wins, 1 tie, and −0.02 percentage points. Mixup had 8 Homie wins, 0 Direct wins, 0 ties, and +1.42 points. Label smoothing had 3 Homie wins, 2 Direct wins, 3 ties, and +0.04 points.](assets/results-papers.png)
 
 Each task has its own win rule. SGDR rewards early accuracy. Label smoothing
 rewards better probability predictions [lower log loss]. Both also set a minimum
@@ -67,7 +67,7 @@ python loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/pa
 ```
 
 The command runs all three tasks. Use `--papers sgdr` for just SGDR or
-`--rounds` to set how many routes Taste follows. Use `--researcher` and
+`--rounds` to set how many routes Homie follows. Use `--researcher` and
 `--judge` to change models.
 
 Read `.artifacts/paper-comparison/results.json` for the scores and winner for each pair.
@@ -76,12 +76,12 @@ settings and output folder to resume, or use a new folder for a fresh run.
 
 ## Try the other scripts
 
-- [`taste.py`](taste.py) shows the route loop in text. Pass a file with the
+- [`homie.py`](homie.py) shows the route loop in text. Pass a file with the
   problem and what counts as a solution. The demo logs decisions without running
   the proposed experiments.
 
   ```sh
-  python taste.py examples/training-schedules.txt --steps 3
+  python homie.py examples/training-schedules.txt --steps 3
   ```
 
 - [`benchmark.py`](benchmark.py) checks whether Jev picks better settings
