@@ -1,2 +1,7 @@
 .artifacts/
+.env
+.env.*
+.venv/
 __pycache__/
+/cifar-10-binary.tar.gz
+/run.jsonl

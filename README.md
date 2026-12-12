@@ -1,31 +1,42 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# hunch
+# taste
 
-Test whether Jev helps a model solve a problem from a paper.
+Taste tests whether Jev helps a model solve research problems.
+
+- **Direct** → give the model the paper's problem → score its solution.
+- **Hunch** → give the same model the problem → model lists routes → Jev picks
+  one → model follows it → train and measure → repeat with the result.
+
+## Setup
+
+Use Python 3.11 or newer.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Set `OPENROUTER_API_KEY` in your shell to run an experiment.
+[OpenRouter API keys](https://openrouter.ai/settings/keys)
 
 ## Run the comparison
 
-Set `OPENROUTER_API_KEY`, install NumPy, and download the CIFAR-10 binary archive.
+Download the CIFAR-10 binary archive.
 [CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html)
 
 ```sh
 python3 loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/loop --papers sgdr --trials 1
 ```
 
-- **Direct** → paper's problem → big model solves it → score.
-- **Hunch** → same problem → same big model lists routes → Jev picks one →
-  big model follows it → train and measure → send the result into the next round.
-
-Both final answers get scored on the same test data. The run keeps the routes,
-Jev scores, model answers, and training scores in the output folder.
+Both final answers get scored on the same test data. Find the scores and winner
+for each run in `.artifacts/loop/results.json`. The output folder also keeps
+the routes, Jev scores, model answers, and training scores.
 `--rounds` sets how many routes Hunch tries. The default is two, with up to four
 training settings per route.
 
 ## Text-only demo
-
-Use Python 3 and set `OPENROUTER_API_KEY` in your shell. Both models use that key.
-[OpenRouter API keys](https://openrouter.ai/settings/keys)
 
 ```sh
 python3 hunch.py examples/training-schedules.txt --steps 3 > run.jsonl
@@ -63,8 +74,6 @@ residual MLP with 256 optimizer updates. [SGDR](https://arxiv.org/abs/1608.03983
 [Mixup](https://arxiv.org/abs/1710.09412) ·
 [Inception v3, section 7](https://arxiv.org/abs/1512.00567)
 
-Install NumPy and download the binary archive. [CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html)
-
 ```sh
 python3 benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/benchmark
 ```
@@ -84,3 +93,11 @@ validation budget provide comparison points.
 the per-seed measurements. Resume with the same output directory and settings to
 reuse completed lists and training phases. Use a new directory for a new experiment. `--papers`
 accepts `sgdr`, `mixup`, or `label-smoothing`.
+
+## Run the tests
+
+The tests use local data and mock model replies.
+
+```sh
+python3 -W error -m unittest discover -v
+```
