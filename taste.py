@@ -246,7 +246,7 @@ def main():
         for event in run(problem, models, args.steps):
             print(json.dumps(event, ensure_ascii=False), flush=True)
     except (OSError, ValueError) as error:
-        print(f"hunch: {error}", file=sys.stderr)
+        print(f"taste: {error}", file=sys.stderr)
         return 1
     return 0
 

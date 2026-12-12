@@ -9,7 +9,7 @@ First experiment → see if Jev helps a model solve research problems.
 ## How it works
 
 - **Direct** → give the model the problem → model submits one solution → score it.
-- **Hunch** → give the same model the problem → model lists routes → Jev ranks
+- **Taste** → give the same model the problem → model lists routes → Jev ranks
   them → model tries the top route → measure what happened → give the model
   that result and ask for routes again.
 
@@ -24,12 +24,12 @@ leads to success, we'd need to check it against real outcomes.
 
 We ran 8 pairs across Fashion-MNIST, Battle of the Sexes, Colonel Blotto, and
 Prisoner's Dilemma. Both methods used `nvidia/nemotron-3.5-super-vl-20261015`.
-Hunch used `typesafe/jev-1.14` to rank routes. [MLGym](https://github.com/facebookresearch/MLGym)
+Taste used `typesafe/jev-1.14` to rank routes. [MLGym](https://github.com/facebookresearch/MLGym)
 
-| Comparison | Hunch wins | Direct wins | Ties | Both failed |
+| Comparison | Taste wins | Direct wins | Ties | Both failed |
 | --- | ---: | ---: | ---: | ---: |
-| Hunch 2 rounds vs Direct 1 try | 4 | 1 | 2 | 1 |
-| Hunch 2 rounds vs Direct 2 tries | 3 | 2 | 1 | 2 |
+| Taste 2 rounds vs Direct 1 try | 4 | 1 | 2 | 1 |
+| Taste 2 rounds vs Direct 2 tries | 3 | 2 | 1 | 2 |
 
 With two tries, each method picked its answer using validation scores. Both picks
 then faced fresh tests. A failure means the picked answer produced no test score.
@@ -39,9 +39,9 @@ The MLGym runner and raw logs live in the local experiment workspace.
 ### Problems from papers
 
 Both methods used `nvidia/nemotron-3.5-super-vl:free`. Direct submitted one
-answer. Hunch took two rounds with Jev 1.14 and tried up to four settings per round.
+answer. Taste took two rounds with Jev 1.14 and tried up to four settings per round.
 
-| Paper task | Hunch wins | Direct wins | Ties | Final accuracy change vs Direct |
+| Paper task | Taste wins | Direct wins | Ties | Final accuracy change vs Direct |
 | --- | ---: | ---: | ---: | ---: |
 | SGDR | 6 | 2 | 1 | −0.02 percentage points |
 | Mixup | 8 | 0 | 0 | +1.42 percentage points |
@@ -74,7 +74,7 @@ python loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/pa
 ```
 
 The command runs all three tasks. Use `--papers sgdr` for just SGDR or
-`--rounds` to set how many routes Hunch follows. Use `--researcher` and
+`--rounds` to set how many routes Taste follows. Use `--researcher` and
 `--judge` to change models.
 
 Read `.artifacts/paper-comparison/results.json` for the scores and winner for each pair.
@@ -83,12 +83,12 @@ settings and output folder to resume, or use a new folder for a fresh run.
 
 ## Try the other scripts
 
-- [`hunch.py`](hunch.py) shows the route loop in text. Pass a file with the
+- [`taste.py`](taste.py) shows the route loop in text. Pass a file with the
   problem and what counts as a solution. The demo logs decisions without running
   the proposed experiments.
 
   ```sh
-  python hunch.py examples/training-schedules.txt --steps 3
+  python taste.py examples/training-schedules.txt --steps 3
   ```
 
 - [`benchmark.py`](benchmark.py) checks whether Jev picks better settings

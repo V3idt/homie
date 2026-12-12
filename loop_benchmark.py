@@ -11,7 +11,7 @@ from benchmark import (
     measure, object_schema, objective, retry, write_json,
 )
 from cifar_benchmark import PILOT_SEEDS, TEST_SEEDS, load_dataset
-from hunch import OpenRouter
+from taste import OpenRouter
 
 
 DIRECT_PROMPT = "solve this probelm"
@@ -118,7 +118,7 @@ def compare_trial(model, paper, trial, rounds, training, validation, control, di
               f"from Jev's pick {winner}", flush=True)
 
     return {"paper": paper, "trial": trial, "direct": {"config": direct},
-            "rounds": decisions, "hunch": attempts[-1]}
+            "rounds": decisions, "taste": attempts[-1]}
 
 
 def main():
@@ -169,22 +169,25 @@ def main():
                 parser.exit(1, f"{futures[job]}: {error}\n")
     trials.sort(key=lambda row: (row["paper"], row["trial"]))
     picks = saved(args.output / "locked-picks.json", lambda: trials)
+    for pick in picks:
+        if "taste" not in pick and "hunch" in pick:
+            pick["taste"] = pick.pop("hunch")
     if picks != trials:
         parser.error("Cached choices differ from the locked picks")
 
     configs = {"{}": {}}
     for trial in picks:
         configs.update((config_key(trial[arm]["config"]), trial[arm]["config"])
-                       for arm in ("direct", "hunch"))
+                       for arm in ("direct", "taste"))
     print("Picks locked. Scoring them on fresh data.", flush=True)
     measured = measure(training, test, configs, TEST_SEEDS, 4, args.output / "held-out.json")
     test_control = average(measured["{}"])
     results = {"setup": setup, "validation_control": control, "test_control": test_control, "trials": []}
     for trial in picks:
-        scores = {arm: average(measured[config_key(trial[arm]["config"])]) for arm in ("direct", "hunch")}
+        scores = {arm: average(measured[config_key(trial[arm]["config"])]) for arm in ("direct", "taste")}
         score = {arm: objective(trial["paper"], row, test_control) for arm, row in scores.items()}
-        winner = ("hunch" if score["hunch"] > score["direct"] else
-                  "direct" if score["direct"] > score["hunch"] else "tie")
+        winner = ("taste" if score["taste"] > score["direct"] else
+                  "direct" if score["direct"] > score["taste"] else "tie")
         results["trials"].append({**trial, "test": scores, "winner": winner})
         print(f"{trial['paper']} {trial['trial']}: {winner} on fresh data", flush=True)
     write_json(args.output / "results.json", results)

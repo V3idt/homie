@@ -11,7 +11,7 @@ from statistics import mean
 from time import sleep
 
 from cifar_benchmark import PILOT_SEEDS, STEP_DECAY, TEST_SEEDS, load_dataset, train
-from hunch import OpenRouter
+from taste import OpenRouter
 
 
 RESEARCHER = "nvidia/nemotron-3.5-super-vl:free"
