@@ -1,6 +1,6 @@
-# Homie agent guide
+# nanotaste agent guide
 
-Homie tests whether Jev helps a model solve research problems. The main comparison uses one model for both arms. Direct submits a solution. Homie proposes routes, asks Jev to pick one, tries it, and uses the measured result to suggest the next routes.
+nanotaste tests whether Jev helps a model solve research problems. The main comparison uses one model for both arms. Direct submits a solution. nanotaste proposes routes, asks Jev to pick one, tries it, and uses the measured result to suggest the next routes.
 
 ## Setup and checks
 
@@ -17,18 +17,18 @@ Tests use mock replies and run without an API key. For live model calls, set `OP
 
 ## Run the experiments
 
-### Compare Direct and Homie
+### Compare Direct and nanotaste
 
 ```sh
 python loop_benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/paper-comparison --trials 1
 ```
 
-The command covers all three paper tasks. Pass `--papers sgdr` to run one task or `--rounds` to change the number of Homie rounds (default 2). The researcher defaults to `nvidia/nemotron-3.5-super-vl:free` and the judge to `typesafe/jev-1.14`. Override them with `--researcher` and `--judge`.
+The command covers all three paper tasks. Pass `--papers sgdr` to run one task or `--rounds` to change the number of nanotaste rounds (default 2). The researcher defaults to `nvidia/nemotron-3.5-super-vl:free` and the judge to `typesafe/jev-1.14`. Override them with `--researcher` and `--judge`.
 
 - **Direct** → solve the paper problem → return one configuration.
-- **Homie** → propose routes → Jev ranks them → follow the top route → train and score up to four configurations on validation data → give the measured results to the next round.
+- **nanotaste** → propose routes → Jev ranks them → follow the top route → train and score up to four configurations on validation data → give the measured results to the next round.
 
-The exact prompts live in [`loop_benchmark.py`](loop_benchmark.py). [`test_loop_benchmark.py`](test_loop_benchmark.py) verifies their wording and call order. The benchmark uses the best validation configuration from Homie's final round. It locks both picks before test scoring.
+The exact prompts live in [`loop_benchmark.py`](loop_benchmark.py). [`test_loop_benchmark.py`](test_loop_benchmark.py) verifies their wording and call order. The benchmark uses the best validation configuration from nanotaste's final round. It locks both picks before test scoring.
 
 `results.json` has the test scores and winner for each pair. `locked-picks.json` stores the chosen configurations. The per-trial folders store routes, rankings, and validation measurements. Reuse the same output folder and settings to resume. Use a fresh folder when changing settings.
 
@@ -38,7 +38,7 @@ The exact prompts live in [`loop_benchmark.py`](loop_benchmark.py). [`test_loop_
 python benchmark.py --archive cifar-10-binary.tar.gz --output .artifacts/benchmark
 ```
 
-[`benchmark.py`](benchmark.py) gives Jev and the researcher the same pools of three candidate configurations. It tests each ranker's first pick, the better of each ranker's top two on validation data, and random picks. It uses the same default models as the Direct vs Homie comparison. Read `results.json` for the comparison and `pilot.json` and `test.json` for measurements.
+[`benchmark.py`](benchmark.py) gives Jev and the researcher the same pools of three candidate configurations. It tests each ranker's first pick, the better of each ranker's top two on validation data, and random picks. It uses the same default models as the Direct vs nanotaste comparison. Read `results.json` for the comparison and `pilot.json` and `test.json` for measurements.
 
 ### Trace the route loop in text
 
@@ -62,9 +62,9 @@ Jev's scores are choice probabilities across the routes it sees. A score of 0.72
 
 For SGDR and label smoothing, a configuration qualifies if final accuracy is within 0.5 percentage points of the control or higher. If neither configuration qualifies, higher final accuracy wins. The scoring function is `objective` in [`benchmark.py`](benchmark.py).
 
-The README's paper chart shows the saved runs with `nvidia/nemotron-3.5-super-vl:free` and `typesafe/jev-1.14`. Direct gave one answer. Homie ran two rounds. The accuracy column is Homie minus Direct in percentage points.
+The README's paper chart shows the saved runs with `nvidia/nemotron-3.5-super-vl:free` and `typesafe/jev-1.14`. Direct gave one answer. nanotaste ran two rounds. The accuracy column is nanotaste minus Direct in percentage points.
 
-| Paper task | Homie wins | Direct wins | Ties | Final accuracy change |
+| Paper task | nanotaste wins | Direct wins | Ties | Final accuracy change |
 | --- | ---: | ---: | ---: | ---: |
 | SGDR | 6 | 2 | 1 | −0.02 |
 | Mixup | 8 | 0 | 0 | +1.42 |
@@ -72,11 +72,11 @@ The README's paper chart shows the saved runs with `nvidia/nemotron-3.5-super-vl
 
 ### MLGym
 
-The README's MLGym chart shows eight comparisons across Fashion-MNIST, Battle of the Sexes, Colonel Blotto, and Prisoner's Dilemma. Both arms used `nvidia/nemotron-3.5-super-vl-20261015`. Homie used `typesafe/jev-1.14` and ran two rounds. Where an arm had two tries, its validation scores selected the answer for fresh test runs. A failure means the selected answer produced no test score.
+The README's MLGym chart shows eight comparisons across Fashion-MNIST, Battle of the Sexes, Colonel Blotto, and Prisoner's Dilemma. Both arms used `nvidia/nemotron-3.5-super-vl-20261015`. nanotaste used `typesafe/jev-1.14` and ran two rounds. Where an arm had two tries, its validation scores selected the answer for fresh test runs. A failure means the selected answer produced no test score.
 
-| Comparison | Homie wins | Direct wins | Ties | Both failed |
+| Comparison | nanotaste wins | Direct wins | Ties | Both failed |
 | --- | ---: | ---: | ---: | ---: |
-| Homie two rounds vs Direct one try | 4 | 1 | 2 | 1 |
-| Homie two rounds vs Direct two tries | 3 | 2 | 1 | 2 |
+| nanotaste two rounds vs Direct one try | 4 | 1 | 2 | 1 |
+| nanotaste two rounds vs Direct two tries | 3 | 2 | 1 | 2 |
 
 The MLGym runner and raw logs live in the local experiment workspace. This repository can rerun the CIFAR-10 comparisons. [MLGym benchmark](https://github.com/facebookresearch/MLGym)
